@@ -199,8 +199,16 @@
       const [a, b] = state.teams;
       text = `Hardwood Synergy: ${a.label} ${res.winsA}–${res.winsB} ${b.label}`;
     }
-    const done = () => toast("Copied to clipboard");
-    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => toast("Couldn't copy"));
+    const url = location.origin + "/";
+    // Phones get the native share sheet; desktops copy text plus link to the clipboard.
+    const touch = matchMedia("(pointer: coarse)").matches;
+    if (touch && navigator.share) {
+      navigator.share({ title: "Hardwood Synergy", text, url }).catch(() => {});
+      return;
+    }
+    const done = () => toast("Copied. Paste it anywhere to share");
+    if (navigator.clipboard) navigator.clipboard.writeText(`${text}\n${url}`).then(done, () => toast("Couldn't copy"));
+    else toast("Couldn't copy");
   }
 
   // ---------- event wiring ----------
@@ -563,7 +571,7 @@
       <div class="actions">
         <button class="btn primary" data-action="resim">↻ Run it back</button>
         <button class="btn" data-action="redraft">New draft</button>
-        <button class="btn" data-action="copy">Copy result</button>
+        <button class="btn" data-action="copy">Share result</button>
       </div>`;
   }
 
@@ -636,7 +644,7 @@
       <div class="actions">
         <button class="btn primary" data-action="resim">↻ Rematch</button>
         <button class="btn" data-action="redraft">New draft</button>
-        <button class="btn" data-action="copy">Copy result</button>
+        <button class="btn" data-action="copy">Share result</button>
       </div>`;
   }
 

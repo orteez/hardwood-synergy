@@ -1,9 +1,14 @@
-# Static site: nginx serves index.html, css/ and js/ as-is (no build step).
+# Static site: nginx serves the pages, css/, js/ and img/ as-is (no build step).
 FROM nginx:1.27-alpine
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY index.html /usr/share/nginx/html/
+COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY index.html about.html 404.html robots.txt sitemap.xml manifest.webmanifest /usr/share/nginx/html/
 COPY css /usr/share/nginx/html/css
 COPY js /usr/share/nginx/html/js
+COPY img /usr/share/nginx/html/img
+
+# Fail the build, not the deploy, if the nginx config is broken.
+RUN nginx -t
 
 EXPOSE 8080
