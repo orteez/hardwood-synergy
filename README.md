@@ -10,6 +10,26 @@ No build step and no dependencies. Open `index.html` in a browser, or serve the 
 python3 -m http.server 5173
 ```
 
+## Deploy (Fly.io)
+
+The app is served by nginx from a small container (`Dockerfile`, `nginx.conf`, `fly.toml`). Install [flyctl](https://fly.io/docs/flyctl/install/), then once:
+
+```bash
+fly auth login
+```
+
+```bash
+fly launch --no-deploy --copy-config
+```
+
+Then after each change:
+
+```bash
+fly deploy
+```
+
+Machines stop when idle and start on the next request, so a quiet app costs next to nothing. The region is set in `fly.toml` (`primary_region = "iad"`, US East). Change it before the first deploy if most players are elsewhere (`fly platform regions` lists them). If the name `hardwood-synergy` is taken, `fly launch` asks for another one and updates `app` in `fly.toml`.
+
 ## Modes
 
 Pick a draft style on the home page. It applies to both game modes.
