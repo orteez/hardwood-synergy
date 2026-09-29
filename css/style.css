@@ -332,3 +332,17 @@ table.stats tr.mvp td:first-child::after { content: " ★"; color: var(--gold); 
 .link-box .text-input { flex: 1; font-size: 13px; }
 .linklike { background: none; border: 0; padding: 0; color: var(--accent2); text-decoration: underline; font-size: inherit; }
 .mode-chip.hard { color: var(--bad); border-color: rgba(255, 84, 104, 0.45); }
+
+/* ---------- Roster position filter ---------- */
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  background: var(--panel); border: 1px solid var(--line); color: var(--text);
+}
+.chip span { font-size: 11px; font-weight: 700; color: var(--muted); }
+.chip:hover:not(:disabled) { border-color: #3a4a6d; }
+.chip.on { background: var(--panel2); border-color: var(--accent); color: var(--accent); }
+.chip.on span { color: var(--accent2); }
+.chip:disabled { opacity: .4; cursor: not-allowed; }
+.filter-empty { margin-top: 12px; text-align: center; color: var(--muted); }
