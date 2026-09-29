@@ -28,7 +28,7 @@ Then after each change:
 fly deploy
 ```
 
-Machines stop when idle and start on the next request, so a quiet app costs next to nothing. The region is set in `fly.toml` (`primary_region = "iad"`, US East). Change it before the first deploy if most players are elsewhere (`fly platform regions` lists them). If the name `hardwood-synergy` is taken, `fly launch` asks for another one and updates `app` in `fly.toml`.
+Machines stop when idle and start on the next request, so a quiet app costs next to nothing. The region is set in `fly.toml` (`primary_region = "sjc"`, US West). Change it before the first deploy if most players are elsewhere (`fly platform regions` lists them). If the name `hardwood-synergy` is taken, `fly launch` asks for another one and updates `app` in `fly.toml`.
 
 ## Modes
 
