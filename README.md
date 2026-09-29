@@ -1,4 +1,4 @@
-# Five vs Five
+# Hardwood Synergy
 
 An NBA draft game inspired by 82-0: spin a random franchise and era, draft one player from that roster, fill PG/SG/SF/PF/C, then simulate. You get 2 rerolls per draft. Click any drafted player on the court to move or swap them, even after the draft is done. The difference is that **team fit matters more than stat totals**. A balanced lineup beats five ball-dominant scorers.
 

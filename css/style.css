@@ -45,7 +45,7 @@ h1, h2, h3, h4 { margin: 0; }
   background: none; border: 0; padding: 0;
   font: 30px/1 var(--display); letter-spacing: 1px;
 }
-.brand span { color: var(--accent); font-size: 22px; }
+.brand span { color: var(--accent); }
 .toggle { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; cursor: pointer; user-select: none; }
 .toggle input { accent-color: var(--accent); width: 16px; height: 16px; }
 

@@ -188,11 +188,11 @@
       const { res } = state.result;
       const t = state.teams[0];
       const tag = res.wins === 82 ? "PERFECT 82-0" : `${res.wins}-${res.losses}`;
-      text = `Five vs Five: ${tag}\n` + t.slots.map((p, i) => `${E.POSITIONS[i]} ${p.name} (${p.team} ${p.era})`).join("\n");
+      text = `Hardwood Synergy: ${tag}\n` + t.slots.map((p, i) => `${E.POSITIONS[i]} ${p.name} (${p.team} ${p.era})`).join("\n");
     } else {
       const { res } = state.result;
       const [a, b] = state.teams;
-      text = `Five vs Five: ${a.label} ${res.winsA}–${res.winsB} ${b.label}`;
+      text = `Hardwood Synergy: ${a.label} ${res.winsA}–${res.winsB} ${b.label}`;
     }
     const done = () => toast("Copied to clipboard");
     if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => toast("Couldn't copy"));
@@ -249,7 +249,7 @@
     ];
     return `
       <section class="hero-home">
-        <h1>FIVE <span>vs</span> FIVE</h1>
+        <h1>HARDWOOD <span>SYNERGY</span></h1>
         <p>Spin a random franchise and era, draft one player from it, repeat five times. Stacking scorers won't get you to 82-0 — fit will.</p>
       </section>
       <section class="modes">
