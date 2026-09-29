@@ -2,7 +2,6 @@
   const E = window.FVF;
   const D = window.FVF_DATA;
   const $app = document.getElementById("app");
-  const $hard = document.getElementById("hard-toggle");
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
@@ -17,15 +16,16 @@
     draftMode: E.MODES[store.get("fvf.draftMode", "decade")] ? store.get("fvf.draftMode", "decade") : "decade",
     teams: [],
     turn: 0,
-    // Fit hints are on unless Hard mode is. Players who turned the old "Fit hints" toggle off start in Hard mode.
-    hints: !store.get("fvf.hard", store.get("fvf.hints", true) === false),
+    // Hard mode is picked on the home page before a game and locked for that game (state.hints).
+    // Players who turned the old "Fit hints" toggle off start in Hard mode.
+    hard: !!store.get("fvf.hard", store.get("fvf.hints", true) === false),
+    hints: true,
     spinning: false,
     result: null,
     newBest: false,
     challenge: null, // incoming link challenge: { mode, seed, name, lineup }
     challengeLink: null, // link just created by this player
   };
-  $hard.checked = !state.hints;
 
   // ---------- helpers ----------
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -34,6 +34,8 @@
   const eraShort = (era) => (era === "All-Time" ? "All-Time" : /^\d{4}$/.test(era) ? "'" + E.eraLabel(era).slice(2) : "'" + era.slice(2));
   // Personal bests are kept per draft style; Decades keeps the original key.
   const bestKey = (dm) => (dm === "decade" ? "fvf.best" : `fvf.best.${dm}`);
+  // "Single Year" or "Single Year, Hard mode": the rules the current game is played under.
+  const rulesLabel = (mode = state.draftMode, hard = !state.hints) => E.MODES[mode].label + (hard ? ", Hard mode" : "");
   const colorFor = (v) => (v >= 85 ? "var(--good)" : v >= 70 ? "var(--ok)" : v >= 55 ? "var(--warn)" : "var(--bad)");
   const teamColors = (abbr) => (D.TEAMS[abbr] ? D.TEAMS[abbr].colors : ["#334", "#667"]);
 
@@ -58,8 +60,9 @@
   for (const m in E.BUCKETS) for (const b of E.BUCKETS[m]) for (const p of b.players) PLAYER_BY_ID.set(p.id, { p, mode: m });
   const cleanName = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, 20);
 
-  function challengeURL(team, name, seed, mode) {
+  function challengeURL(team, name, seed, mode, hard) {
     const q = new URLSearchParams({ m: mode, s: String(seed), l: team.slots.map((p) => p.id).join(".") });
+    if (hard) q.set("h", "1");
     if (name) q.set("n", name);
     return `${location.origin}/#c?${q}`;
   }
@@ -76,7 +79,7 @@
     if (found.some((x) => !x || x.mode !== mode)) return { error: "This challenge uses players from an older version of the rosters. Ask your friend for a new link." };
     const lineup = found.map((x) => x.p);
     if (new Set(lineup.map((p) => p.key)).size !== 5) return { error: "This challenge link isn't valid." };
-    return { mode, seed, name: cleanName(q.get("n")), lineup };
+    return { mode, seed, name: cleanName(q.get("n")), lineup, hard: q.get("h") === "1" };
   }
 
   function openChallengeFromHash() {
@@ -94,7 +97,7 @@
     const name = cleanName(input ? input.value : "");
     store.set("fvf.name", name);
     const seed = Math.floor(Math.random() * 2 ** 31);
-    state.challengeLink = challengeURL(state.teams[0], name, seed, state.draftMode);
+    state.challengeLink = challengeURL(state.teams[0], name, seed, state.draftMode, !state.hints);
     state.view = "challenge-link";
     render();
     window.scrollTo({ top: 0 });
@@ -106,6 +109,7 @@
     them.slots = c.lineup.slice();
     them.rerolls = 0;
     state.mode = "accept";
+    state.hints = !c.hard; // the challenger's setting, whatever this player normally uses
     state.teams = [them, newTeam("You")];
     state.turn = 1;
     state.result = null;
@@ -149,6 +153,7 @@
   function startDraft(mode) {
     if (location.hash) history.replaceState(null, "", location.pathname); // a new draft leaves any challenge behind
     state.mode = mode;
+    state.hints = !state.hard;
     state.teams = mode === "h2h" ? [newTeam("Player 1"), newTeam("Player 2")] : [newTeam("Your Five")];
     state.turn = 0;
     state.result = null;
@@ -278,7 +283,7 @@
       const { res } = state.result;
       const t = state.teams[0];
       const tag = res.wins === 82 ? "PERFECT 82-0" : `${res.wins}-${res.losses}`;
-      text = `Hardwood Synergy (${E.MODES[state.draftMode].label}): ${tag}\n` + t.slots.map((p, i) => `${E.POSITIONS[i]} ${p.name} (${p.team} ${E.eraLabel(p.era)})`).join("\n");
+      text = `Hardwood Synergy (${rulesLabel()}): ${tag}\n` + t.slots.map((p, i) => `${E.POSITIONS[i]} ${p.name} (${p.team} ${E.eraLabel(p.era)})`).join("\n");
     } else {
       const { res } = state.result;
       const [a, b] = state.teams;
@@ -288,8 +293,8 @@
         const me = cleanName(store.get("fvf.name", ""));
         const theirs = state.challenge.name ? `${state.challenge.name}'s five` : "a friend's five";
         const won = res.winsB > res.winsA;
-        text = `I ${won ? "beat" : "lost to"} ${theirs} ${res.winsB}–${res.winsA} on Hardwood Synergy (${E.MODES[state.draftMode].label}). Think you can beat mine?`;
-        return share(text, challengeURL(b, me, Math.floor(Math.random() * 2 ** 31), state.draftMode));
+        text = `I ${won ? "beat" : "lost to"} ${theirs} ${res.winsB}–${res.winsA} on Hardwood Synergy (${rulesLabel()}). Think you can beat mine?`;
+        return share(text, challengeURL(b, me, Math.floor(Math.random() * 2 ** 31), state.draftMode, !state.hints));
       }
     }
     share(text, location.origin + "/");
@@ -303,6 +308,7 @@
     if (a === "home") goHome();
     else if (a === "start") startDraft(el.dataset.mode);
     else if (a === "draft-mode") { state.draftMode = el.dataset.dm; store.set("fvf.draftMode", state.draftMode); render(); }
+    else if (a === "difficulty") { state.hard = el.dataset.hard === "1"; store.set("fvf.hard", state.hard); render(); }
     else if (a === "spin") doSpin(false);
     else if (a === "reroll") doSpin(true);
     else if (a === "slot") slotClick(Number(el.dataset.slot));
@@ -317,12 +323,7 @@
     else if (a === "create-challenge") createChallenge();
     else if (a === "accept-challenge") acceptChallenge();
     else if (a === "copy-link") share("", state.challengeLink, "Link copied. Send it to your challenger");
-    else if (a === "challenge-back") { state.challengeLink = challengeURL(state.teams[1], cleanName(store.get("fvf.name", "")), Math.floor(Math.random() * 2 ** 31), state.draftMode); state.view = "challenge-link"; render(); window.scrollTo({ top: 0 }); }
-  });
-  $hard.addEventListener("change", () => {
-    state.hints = !$hard.checked;
-    store.set("fvf.hard", $hard.checked);
-    render();
+    else if (a === "challenge-back") { state.challengeLink = challengeURL(state.teams[1], cleanName(store.get("fvf.name", "")), Math.floor(Math.random() * 2 ** 31), state.draftMode, !state.hints); state.view = "challenge-link"; render(); window.scrollTo({ top: 0 }); }
   });
 
   // ---------- views ----------
@@ -366,6 +367,13 @@
             </button>`).join("")}
         </div>
         <p class="muted small">${esc(dm.blurb)}</p>
+        <div class="seg two" role="radiogroup" aria-label="Difficulty">
+          ${[[false, "Normal", "Fit hints shown"], [true, "Hard", "No hints"]].map(([h, label, sub]) => `
+            <button class="seg-btn ${h === state.hard ? "on" : ""}" role="radio" aria-checked="${h === state.hard}" data-action="difficulty" data-hard="${h ? 1 : 0}">
+              <b>${label}</b><span>${sub}</span>
+            </button>`).join("")}
+        </div>
+        <p class="muted small">${state.hard ? "No rating changes, best spots or projected record while you draft. Locked in once the draft starts." : "See how each player changes your team rating, the best spot for them and your projected record. Locked in once the draft starts."}</p>
       </section>
       <section class="modes">
         <button class="mode" data-action="start" data-mode="season">
@@ -411,6 +419,7 @@
         ${isH2H ? `<span class="turn-chip ${state.turn ? "p2" : ""}">${esc(t.label)} on the clock</span>` : ""}
         <span class="spacer"></span>
         <span class="mode-chip">${esc(E.MODES[state.draftMode].label)}</span>
+        ${state.hints ? "" : `<span class="mode-chip hard">Hard mode</span>`}
         ${E.MODES[state.draftMode].rerolls ? `<span class="muted small">Rerolls left: <b>${t.rerolls}</b></span>` : ""}`;
     }
 
@@ -762,7 +771,7 @@
       <section class="page-narrow">
         <div class="result-hero">
           <div class="verdict champ">Challenge ready</div>
-          <p class="muted">Send this link to your friend. They'll see your five, draft their own with the same rules (${esc(E.MODES[state.draftMode].label)}, ${E.MODES[state.draftMode].rerolls || "no"} rerolls), and the series plays out on their screen. The result is locked in: everyone who opens the link gets the same series for the same lineups.</p>
+          <p class="muted">Send this link to your friend. They'll see your five, draft their own with the same rules (${esc(rulesLabel())}, ${E.MODES[state.draftMode].rerolls || "no"} rerolls), and the series plays out on their screen. The result is locked in: everyone who opens the link gets the same series for the same lineups.</p>
         </div>
         <div class="link-box">
           <input class="text-input" id="ch-link" readonly value="${esc(state.challengeLink)}" aria-label="Challenge link" />
@@ -784,7 +793,7 @@
       <section class="page-narrow">
         <div class="result-hero">
           <div class="verdict champ">${c.name ? `${esc(c.name)} challenged you` : "You've been challenged"}</div>
-          <p class="muted">Draft a starting five to beat this one. Same rules: <b>${esc(dm.label)}</b>, ${dm.rerolls || "no"} rerolls. Their players are off the board. When you're done, your fives play a best-of-seven.</p>
+          <p class="muted">Draft a starting five to beat this one. Same rules: <b>${esc(dm.label)}</b>, ${dm.rerolls || "no"} rerolls${c.hard ? ", <b>Hard mode</b> (no fit hints)" : ""}. Their players are off the board. When you're done, your fives play a best-of-seven.</p>
         </div>
         <div class="panel"><div class="section-title">${c.name ? `${esc(c.name)}'s five` : "Their five"}</div>${lineupList(them)}</div>
         <div class="actions">
