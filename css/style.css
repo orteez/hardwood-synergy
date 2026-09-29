@@ -310,3 +310,18 @@ table.stats tr.mvp td:first-child::after { content: " ★"; color: var(--gold); 
 .page a { color: var(--accent2); }
 .page .btn { display: inline-block; text-decoration: none; margin-top: 20px; }
 .page.center { text-align: center; padding-top: 80px; }
+
+/* ---------- Link challenges ---------- */
+.page-narrow { max-width: 640px; margin: 0 auto; }
+.page-narrow .result-hero p { max-width: 560px; margin: 10px auto 0; }
+.text-input {
+  background: var(--bg2); border: 1px solid var(--line); color: var(--text);
+  border-radius: 10px; padding: 10px 12px; font: 14px var(--body); min-width: 0;
+}
+.text-input:focus { outline: none; border-color: var(--accent); }
+.challenge-make { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.challenge-make .text-input { width: min(280px, 100%); text-align: center; }
+.challenge-make p { margin-bottom: 0; }
+.link-box { display: flex; gap: 8px; margin-top: 18px; }
+.link-box .text-input { flex: 1; font-size: 13px; }
+.linklike { background: none; border: 0; padding: 0; color: var(--accent2); text-decoration: underline; font-size: inherit; }

@@ -22,6 +22,8 @@
     spinning: false,
     result: null,
     newBest: false,
+    challenge: null, // incoming link challenge: { mode, seed, name, lineup }
+    challengeLink: null, // link just created by this player
   };
   $hard.checked = !state.hints;
 
@@ -49,6 +51,81 @@
   const draftDone = () => state.teams.length && state.teams.every(isFull);
   const picksMade = (t) => t.slots.filter(Boolean).length;
 
+  // ---------- link challenges ----------
+  // A challenge is just a URL: the draft style, a series seed and the five player ids, in the
+  // hash so it never reaches the server. Player ids are "team-era-pid", unique across modes.
+  const PLAYER_BY_ID = new Map();
+  for (const m in E.BUCKETS) for (const b of E.BUCKETS[m]) for (const p of b.players) PLAYER_BY_ID.set(p.id, { p, mode: m });
+  const cleanName = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, 20);
+
+  function challengeURL(team, name, seed, mode) {
+    const q = new URLSearchParams({ m: mode, s: String(seed), l: team.slots.map((p) => p.id).join(".") });
+    if (name) q.set("n", name);
+    return `${location.origin}/#c?${q}`;
+  }
+
+  // Returns null when the hash isn't a challenge, { error } when it is one we can't use.
+  function parseChallenge(hash) {
+    if (!hash.startsWith("#c?")) return null;
+    const q = new URLSearchParams(hash.slice(3));
+    const mode = q.get("m");
+    const seed = Number(q.get("s"));
+    const ids = (q.get("l") || "").split(".");
+    if (!E.MODES[mode] || !Number.isInteger(seed) || seed < 0 || ids.length !== 5) return { error: "This challenge link is incomplete. Ask your friend to send it again." };
+    const found = ids.map((id) => PLAYER_BY_ID.get(id));
+    if (found.some((x) => !x || x.mode !== mode)) return { error: "This challenge uses players from an older version of the rosters. Ask your friend for a new link." };
+    const lineup = found.map((x) => x.p);
+    if (new Set(lineup.map((p) => p.key)).size !== 5) return { error: "This challenge link isn't valid." };
+    return { mode, seed, name: cleanName(q.get("n")), lineup };
+  }
+
+  function openChallengeFromHash() {
+    const c = parseChallenge(location.hash);
+    if (!c) return false;
+    state.challenge = c;
+    state.result = null;
+    if (!c.error) state.draftMode = c.mode; // for this game only; the saved draft style is untouched
+    state.view = c.error ? "challenge-error" : "challenge-intro";
+    return true;
+  }
+
+  function createChallenge() {
+    const input = document.getElementById("ch-name");
+    const name = cleanName(input ? input.value : "");
+    store.set("fvf.name", name);
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    state.challengeLink = challengeURL(state.teams[0], name, seed, state.draftMode);
+    state.view = "challenge-link";
+    render();
+    window.scrollTo({ top: 0 });
+  }
+
+  function acceptChallenge() {
+    const c = state.challenge;
+    const them = newTeam(c.name || "Your friend");
+    them.slots = c.lineup.slice();
+    them.rerolls = 0;
+    state.mode = "accept";
+    state.teams = [them, newTeam("You")];
+    state.turn = 1;
+    state.result = null;
+    state.view = "draft";
+    render();
+    window.scrollTo({ top: 0 });
+  }
+
+  // Phones get the native share sheet; desktops copy text plus link to the clipboard.
+  function share(text, url, copiedMsg = "Copied. Paste it anywhere to share") {
+    const touch = matchMedia("(pointer: coarse)").matches;
+    if (touch && navigator.share) {
+      navigator.share({ title: "Hardwood Synergy", text, url }).catch(() => {});
+      return;
+    }
+    const full = text ? `${text}\n${url}` : url;
+    if (navigator.clipboard) navigator.clipboard.writeText(full).then(() => toast(copiedMsg), () => toast("Couldn't copy"));
+    else toast("Couldn't copy");
+  }
+
   function toast(msg) {
     const el = document.createElement("div");
     el.className = "toast";
@@ -59,13 +136,20 @@
 
   // ---------- actions ----------
   function goHome() {
+    if (location.hash) history.replaceState(null, "", location.pathname);
+    if (state.challenge) {
+      state.challenge = null;
+      const saved = store.get("fvf.draftMode", "decade");
+      state.draftMode = E.MODES[saved] ? saved : "decade";
+    }
     state.view = "home";
     render();
   }
 
   function startDraft(mode) {
+    if (location.hash) history.replaceState(null, "", location.pathname); // a new draft leaves any challenge behind
     state.mode = mode;
-    state.teams = mode === "season" ? [newTeam("Your Five")] : [newTeam("Player 1"), newTeam("Player 2")];
+    state.teams = mode === "h2h" ? [newTeam("Player 1"), newTeam("Player 2")] : [newTeam("Your Five")];
     state.turn = 0;
     state.result = null;
     state.view = "draft";
@@ -169,7 +253,8 @@
       const [a, b] = state.teams;
       const evA = E.evaluate(a.slots);
       const evB = E.evaluate(b.slots);
-      state.result = { evA, evB, res: E.simulateHeadToHead(evA, evB, seed) };
+      // A challenge always plays the series its link was made with, so the result can't be re-rolled.
+      state.result = { evA, evB, res: E.simulateHeadToHead(evA, evB, state.mode === "accept" ? state.challenge.seed : seed) };
       state.view = "h2h";
     }
     render();
@@ -198,17 +283,16 @@
       const { res } = state.result;
       const [a, b] = state.teams;
       text = `Hardwood Synergy: ${a.label} ${res.winsA}–${res.winsB} ${b.label}`;
+      // Sharing a challenge result doubles as a challenge back, with the same five.
+      if (state.mode === "accept") {
+        const me = cleanName(store.get("fvf.name", ""));
+        const theirs = state.challenge.name ? `${state.challenge.name}'s five` : "a friend's five";
+        const won = res.winsB > res.winsA;
+        text = `I ${won ? "beat" : "lost to"} ${theirs} ${res.winsB}–${res.winsA} on Hardwood Synergy (${E.MODES[state.draftMode].label}). Think you can beat mine?`;
+        return share(text, challengeURL(b, me, Math.floor(Math.random() * 2 ** 31), state.draftMode));
+      }
     }
-    const url = location.origin + "/";
-    // Phones get the native share sheet; desktops copy text plus link to the clipboard.
-    const touch = matchMedia("(pointer: coarse)").matches;
-    if (touch && navigator.share) {
-      navigator.share({ title: "Hardwood Synergy", text, url }).catch(() => {});
-      return;
-    }
-    const done = () => toast("Copied. Paste it anywhere to share");
-    if (navigator.clipboard) navigator.clipboard.writeText(`${text}\n${url}`).then(done, () => toast("Couldn't copy"));
-    else toast("Couldn't copy");
+    share(text, location.origin + "/");
   }
 
   // ---------- event wiring ----------
@@ -230,6 +314,10 @@
     else if (a === "demo") runDemo();
     else if (a === "copy") copyResult();
     else if (a === "redraft") startDraft(state.mode);
+    else if (a === "create-challenge") createChallenge();
+    else if (a === "accept-challenge") acceptChallenge();
+    else if (a === "copy-link") share("", state.challengeLink, "Link copied. Send it to your challenger");
+    else if (a === "challenge-back") { state.challengeLink = challengeURL(state.teams[1], cleanName(store.get("fvf.name", "")), Math.floor(Math.random() * 2 ** 31), state.draftMode); state.view = "challenge-link"; render(); window.scrollTo({ top: 0 }); }
   });
   $hard.addEventListener("change", () => {
     state.hints = !$hard.checked;
@@ -243,6 +331,9 @@
     else if (state.view === "draft") $app.innerHTML = viewDraft();
     else if (state.view === "season") $app.innerHTML = viewSeason();
     else if (state.view === "h2h") $app.innerHTML = viewH2H();
+    else if (state.view === "challenge-link") $app.innerHTML = viewChallengeLink();
+    else if (state.view === "challenge-intro") $app.innerHTML = viewChallengeIntro();
+    else if (state.view === "challenge-error") $app.innerHTML = viewChallengeError();
     if (state.view === "draft") {
       const t = cur();
       if (t && t.spin && !state.spinning) paintReel(document.getElementById("reel"), t.spin.team, t.spin.era, false);
@@ -288,6 +379,11 @@
           <h3>Head to Head</h3>
           <p>Take turns spinning and drafting. Then your fives meet in a best-of-seven series.</p>
         </button>
+        <button class="mode" data-action="start" data-mode="create">
+          <span class="tag">2 players · send a link</span>
+          <h3>Challenge a Friend</h3>
+          <p>Draft your five and get a link. Your friend drafts against it, and the series plays out on their screen.</p>
+        </button>
       </section>
       <section class="panel">
         <div class="section-title">How team chemistry works</div>
@@ -303,6 +399,7 @@
     const t = cur();
     const done = draftDone();
     const isH2H = state.mode === "h2h";
+    const isAccept = state.mode === "accept";
     const ev = E.evaluate(t.slots);
 
     let head;
@@ -332,18 +429,25 @@
     let main = `<div class="draft-head">${head}</div>` + switcher + courtHTML(t, options) +
       (courtHint ? `<p class="muted small court-hint">${courtHint}</p>` : "");
 
-    if (done) {
+    if (done && state.mode === "create") {
+      main += `
+        <div class="panel challenge-make" style="margin-top:14px;text-align:center">
+          <p class="muted" style="margin-top:0">Your five is set. Name your team so your friend knows who sent it.</p>
+          <input id="ch-name" class="text-input" maxlength="20" placeholder="Your name (optional)" value="${esc(store.get("fvf.name", ""))}" autocomplete="nickname" />
+          <button class="btn primary big" data-action="create-challenge">Get challenge link</button>
+        </div>`;
+    } else if (done) {
       main += `
         <div class="panel" style="margin-top:14px;text-align:center">
-          <p class="muted" style="margin-top:0">${isH2H ? "Both lineups are set." : "Your starting five is set."}</p>
-          <button class="btn primary big" data-action="sim">${isH2H ? "Play the series" : "Sim the season"}</button>
+          <p class="muted" style="margin-top:0">${isH2H || isAccept ? "Both lineups are set." : "Your starting five is set."}</p>
+          <button class="btn primary big" data-action="sim">${isH2H || isAccept ? "Play the series" : "Sim the season"}</button>
         </div>`;
     } else {
       main += spinHTML(t) + (t.spin && !state.spinning ? rosterHTML(t, selected, options) : "");
     }
 
-    let side = chemPanelHTML(ev, { title: isH2H ? esc(t.label) : "Team Chemistry", projection: !isH2H });
-    if (isH2H) {
+    let side = chemPanelHTML(ev, { title: isH2H ? esc(t.label) : "Team Chemistry", projection: !isH2H && !isAccept });
+    if (isH2H || isAccept) {
       const o = state.teams[1 - state.turn];
       const oev = E.evaluate(o.slots);
       side += `
@@ -620,7 +724,7 @@
           <div class="record" style="font-size:clamp(70px,16vw,140px)">${res.winsA}–${res.winsB}</div>
           <div class="tname">${esc(b.label)}</div>
         </div>
-        <div class="verdict champ">${esc(winner.label)} win the series</div>
+        <div class="verdict champ">${winner.label === "You" ? "You win" : `${esc(winner.label)} wins`} the series</div>
         <div class="sub">Series MVP: ${esc(res.mvp.name)} · ${f1(res.mvp.pts)} pts, ${f1(res.mvp.reb)} reb, ${f1(res.mvp.ast)} ast</div>
         <div class="insight">${insight}</div>
       </section>
@@ -642,11 +746,66 @@
         </div>
       </div>
       <div class="actions">
+        ${state.mode === "accept" ? `
+        <button class="btn primary" data-action="copy">Share result &amp; challenge back</button>
+        <button class="btn" data-action="start" data-mode="create">Draft a new challenge</button>
+        <button class="btn" data-action="home">Home</button>` : `
         <button class="btn primary" data-action="resim">↻ Rematch</button>
         <button class="btn" data-action="redraft">New draft</button>
-        <button class="btn" data-action="copy">Share result</button>
+        <button class="btn" data-action="copy">Share result</button>`}
       </div>`;
   }
 
+  function viewChallengeLink() {
+    const t = state.mode === "accept" ? state.teams[1] : state.teams[0];
+    return `
+      <section class="page-narrow">
+        <div class="result-hero">
+          <div class="verdict champ">Challenge ready</div>
+          <p class="muted">Send this link to your friend. They'll see your five, draft their own with the same rules (${esc(E.MODES[state.draftMode].label)}, ${E.MODES[state.draftMode].rerolls || "no"} rerolls), and the series plays out on their screen. The result is locked in: everyone who opens the link gets the same series for the same lineups.</p>
+        </div>
+        <div class="link-box">
+          <input class="text-input" id="ch-link" readonly value="${esc(state.challengeLink)}" aria-label="Challenge link" />
+          <button class="btn primary" data-action="copy-link">Copy link</button>
+        </div>
+        <div class="panel" style="margin-top:18px"><div class="section-title">Your five</div>${lineupList(t)}</div>
+        <div class="actions">
+          <button class="btn" data-action="start" data-mode="create">Draft another challenge</button>
+          <button class="btn" data-action="home">Home</button>
+        </div>
+      </section>`;
+  }
+
+  function viewChallengeIntro() {
+    const c = state.challenge;
+    const dm = E.MODES[c.mode];
+    const them = { slots: c.lineup };
+    return `
+      <section class="page-narrow">
+        <div class="result-hero">
+          <div class="verdict champ">${c.name ? `${esc(c.name)} challenged you` : "You've been challenged"}</div>
+          <p class="muted">Draft a starting five to beat this one. Same rules: <b>${esc(dm.label)}</b>, ${dm.rerolls || "no"} rerolls. Their players are off the board. When you're done, your fives play a best-of-seven.</p>
+        </div>
+        <div class="panel"><div class="section-title">${c.name ? `${esc(c.name)}'s five` : "Their five"}</div>${lineupList(them)}</div>
+        <div class="actions">
+          <button class="btn primary big" data-action="accept-challenge">Draft your five</button>
+        </div>
+        <p class="muted small" style="text-align:center">New here? The <button class="linklike" data-action="home">home page</button> explains how team chemistry works.</p>
+      </section>`;
+  }
+
+  function viewChallengeError() {
+    return `
+      <section class="page-narrow">
+        <div class="result-hero">
+          <div class="verdict">Can't open this challenge</div>
+          <p class="muted">${esc(state.challenge.error)}</p>
+        </div>
+        <div class="actions"><button class="btn primary" data-action="home">Play Hardwood Synergy</button></div>
+      </section>`;
+  }
+
+  window.addEventListener("hashchange", () => { if (openChallengeFromHash()) { render(); window.scrollTo({ top: 0 }); } });
+  openChallengeFromHash();
   render();
 })();

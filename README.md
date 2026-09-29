@@ -48,6 +48,7 @@ Pick a draft style on the home page. It applies to both game modes.
 
 - **Chase 82-0**: draft a starting five, play an 82-game season against the league. Personal bests are kept per draft style.
 - **Head to Head**: two players on the same device take turns spinning and drafting, then play a best-of-7.
+- **Challenge a Friend**: draft a five, name your team, and get a link. The friend who opens it sees your five, drafts their own under the same draft style (your players are off the board), and the best-of-7 plays out on their screen. The link holds everything (draft style, your five player ids, a series seed and your name) in the URL hash, so no server is involved and the series for a given pair of lineups is always the same. Sharing the result sends a link that challenges you back with their five. A link breaks if a data rebuild removes one of its players; the app says so instead of guessing.
 - **Hard mode** (toggle in the header): hides the fit hints, meaning each player's effect on your team rating, the best spot to place him, and the projected record. You draft on your own read of the chemistry panel.
 - **See it in action** (home page): Jordan/Kobe/Iverson/Melo/Durant vs Stockton/Ray Allen/Kawhi/Rodman/Mutombo.
 
