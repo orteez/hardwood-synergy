@@ -1,0 +1,14 @@
+{
+  "name": "Hardwood Synergy",
+  "short_name": "Hardwood",
+  "description": "Spin a franchise and an era, draft a starting five, and find out if chemistry can carry you to 82-0.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0e16",
+  "theme_color": "#0a0e16",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

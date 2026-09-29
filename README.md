@@ -1,5 +1,7 @@
 # Hardwood Synergy
 
+**Play it: https://hardwood-synergy.fly.dev**
+
 An NBA draft game inspired by 82-0: spin a random franchise and era, draft one player from that roster, fill PG/SG/SF/PF/C, then simulate. Click any drafted player on the court to move or swap them, even after the draft is done. The difference is that **team fit matters more than stat totals**. A balanced lineup beats five ball-dominant scorers.
 
 ## Run it
@@ -27,6 +29,10 @@ Then after each change:
 ```bash
 fly deploy
 ```
+
+`nginx.conf` sets the security headers (from `security-headers.conf`, including a Content-Security-Policy), serves `404.html` for unknown paths, and caches `img/` for a day. The image build runs `nginx -t`, so a broken config fails the build rather than the live site.
+
+The public URL `https://hardwood-synergy.fly.dev` appears in `index.html` (canonical and Open Graph tags), `about.html`, `robots.txt` and `sitemap.xml`. Update those if you add a custom domain (`fly certs add <domain>`).
 
 Machines stop when idle and start on the next request, so a quiet app costs next to nothing. The region is set in `fly.toml` (`primary_region = "sjc"`, US West). Change it before the first deploy if most players are elsewhere (`fly platform regions` lists them). If the name `hardwood-synergy` is taken, `fly launch` asks for another one and updates `app` in `fly.toml`.
 
@@ -93,6 +99,13 @@ To change a player's rating, edit or add a line such as `"Name|POS|OVR|archetype
 - `js/rosters.js`: generated rosters for every franchise season, decade and all-time list. Don't edit by hand.
 - `js/engine.js`: player building, draft modes, lineup evaluation, season and head-to-head series simulation. It also runs in Node.
 - `js/app.js`: UI (draft style picker, draft flow, spin animation, chemistry panel, results).
+- `about.html`, `404.html`: static About/credits and not-found pages.
+- `img/`: icons (`icon.svg` is the source; the PNGs are rendered from it) and the 1200×630 link preview image `og.png`.
+- `manifest.webmanifest`, `robots.txt`, `sitemap.xml`: home screen install, crawler rules, page list.
 - `data-build/`: data download, build script and hand ratings.
 - `test/user-lineups.js`: ratings for lineups reported during playtesting.
 - `test/calibrate.js`: prints ratings for reference lineups and draft win distributions for each draft style. Run it with `node test/calibrate.js`.
+
+## License
+
+The code is MIT licensed (see `LICENSE`). Player statistics come from Basketball-Reference and remain subject to their [terms of use](https://www.sports-reference.com/termsofuse.html). Not affiliated with the NBA.
