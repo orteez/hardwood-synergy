@@ -23,6 +23,7 @@
     spinning: false,
     result: null,
     newBest: false,
+    posFilter: "all", // roster filter: "all", "open" (fits an open spot) or a slot index 0-4
     landed: false, // the reel just stopped: play the landing animation on the next render only
     challenge: null, // incoming link challenge: { mode, seed, name, lineup }
     challengeLink: null, // link just created by this player
@@ -110,6 +111,7 @@
     them.slots = c.lineup.slice();
     them.rerolls = 0;
     state.mode = "accept";
+    state.posFilter = "all";
     state.hints = !c.hard; // the challenger's setting, whatever this player normally uses
     state.teams = [them, newTeam("You")];
     state.turn = 1;
@@ -155,6 +157,7 @@
     if (location.hash) history.replaceState(null, "", location.pathname); // a new draft leaves any challenge behind
     state.mode = mode;
     state.hints = !state.hard;
+    state.posFilter = "all";
     state.teams = mode === "h2h" ? [newTeam("Player 1"), newTeam("Player 2")] : [newTeam("Your Five")];
     state.turn = 0;
     state.result = null;
@@ -310,6 +313,13 @@
     if (a === "home") goHome();
     else if (a === "start") startDraft(el.dataset.mode);
     else if (a === "draft-mode") { state.draftMode = el.dataset.dm; store.set("fvf.draftMode", state.draftMode); render(); }
+    else if (a === "pos-filter") {
+      state.posFilter = el.dataset.f === "all" || el.dataset.f === "open" ? el.dataset.f : Number(el.dataset.f);
+      const t = cur();
+      // Don't leave a player selected that the new filter hides.
+      if (t && t.selected && t.spin && !matchesFilter(t.spin.players.find((x) => x.id === t.selected), t)) t.selected = null;
+      render();
+    }
     else if (a === "difficulty") { state.hard = el.dataset.hard === "1"; store.set("fvf.hard", state.hard); render(); }
     else if (a === "spin") doSpin(false);
     else if (a === "reroll") doSpin(true);
@@ -547,9 +557,31 @@
     return `<div class="spinbox">${reel}<div class="spin-actions">${actions}</div></div>`;
   }
 
+  // A player matches a position if it is one of their listed positions (SF/PF counts for both).
+  function matchesFilter(p, t, f = state.posFilter) {
+    if (!p || f === "all") return true;
+    if (f === "open") return p.pos.some((i) => !t.slots[i]);
+    return p.pos.includes(f);
+  }
+
+  function filterBarHTML(t, players) {
+    const count = (f) => players.filter((p) => matchesFilter(p, t, f)).length;
+    const chip = (f, label, title) => {
+      const n = count(f);
+      const on = state.posFilter === f;
+      return `<button class="chip ${on ? "on" : ""}" data-action="pos-filter" data-f="${f}" aria-pressed="${on}" ${n || on ? "" : "disabled"} title="${title}">${label} <span>${n}</span></button>`;
+    };
+    return `<div class="filters" role="group" aria-label="Filter by position">
+      ${chip("all", "All", "Every player on this roster")}
+      ${E.POSITIONS.map((pos, i) => chip(i, pos, `Players who play ${pos}`)).join("")}
+      ${chip("open", "Open spots", "Players whose position is still open in your lineup")}
+    </div>`;
+  }
+
   function rosterHTML(t, selected, selOptions) {
     const taken = takenKeys();
-    const players = [...t.spin.players].sort((a, b) => b.ovr - a.ovr);
+    const all = [...t.spin.players].sort((a, b) => b.ovr - a.ovr);
+    const players = all.filter((p) => matchesFilter(p, t));
     const cards = players.map((p) => {
       const isTaken = taken.has(p.key);
       const isSel = selected && selected.id === p.id;
@@ -589,7 +621,10 @@
           ${place}
         </div>`;
     });
-    return `<div class="roster">${cards.join("")}</div>`;
+    const label = state.posFilter === "open" ? "players for your open spots" : `${E.POSITIONS[state.posFilter]}s`;
+    const empty = players.length ? "" : `
+      <div class="panel filter-empty">No ${label} on this roster. <button class="linklike" data-action="pos-filter" data-f="all">Show everyone</button></div>`;
+    return filterBarHTML(t, all) + empty + `<div class="roster">${cards.join("")}</div>`;
   }
 
   function meter(label, v, title) {
