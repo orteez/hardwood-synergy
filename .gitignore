@@ -1,0 +1,4 @@
+data-build/raw/
+data-build/hardwood.db
+__pycache__/
+.DS_Store
