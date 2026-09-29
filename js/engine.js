@@ -1,5 +1,5 @@
 /*
- * Five vs Five — team chemistry engine + game simulation.
+ * Hardwood Synergy — team chemistry engine + game simulation.
  *
  * The core idea: a lineup is NOT the sum of its players. There is one ball,
  * a finite number of shots, and five spots on the floor. The engine scores a
