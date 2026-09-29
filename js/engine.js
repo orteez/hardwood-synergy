@@ -131,6 +131,12 @@
     buildPlayer("Replacement C|C|70|lob", "REP", "any"),
   ];
   REPLACEMENTS.forEach((r) => (r.replacement = true));
+  // For ranking where a player should go, every empty slot gets the same generic stand-in.
+  // With the typed REPLACEMENTS above, a slot could win just because it bumped a less useful
+  // stand-in (a center "fit best" at PF because the rim-running C stand-in stayed), which put
+  // the recommended spot out of position about a quarter of the time.
+  const NEUTRAL_FILL = POSITIONS.map((pos) => buildPlayer(`Replacement ${pos}|${pos}|70|role|sco58,sht58,pas58,reb58,pdf58,idf58`, "REP", "any"));
+  NEUTRAL_FILL.forEach((r) => (r.replacement = true));
 
   function posDistance(p, slot) {
     return Math.min(...p.pos.map((x) => Math.abs(x - slot)));
@@ -158,8 +164,8 @@
    * Evaluate a lineup. `slots` is an array of 5 players (or null) in
    * PG, SG, SF, PF, C order. Empty slots are filled with replacement players.
    */
-  function evaluate(slots) {
-    const ps = slots.map((p, i) => p || REPLACEMENTS[i]);
+  function evaluate(slots, fill = REPLACEMENTS) {
+    const ps = slots.map((p, i) => p || fill[i]);
     const eff = ps.map((p, i) => {
       const dist = posDistance(p, i);
       const fit = dist === 1 ? TUNE.adjacentFit : FIT[dist];
@@ -519,13 +525,13 @@
 
   /** Best open slot for a player given the current lineup, with rating deltas per slot. */
   function slotOptions(slots, player) {
-    const base = evaluate(slots).rating;
+    const base = evaluate(slots, NEUTRAL_FILL).rating;
     const out = [];
     for (let i = 0; i < 5; i++) {
       if (slots[i]) continue;
       const next = slots.slice();
       next[i] = player;
-      const r = evaluate(next).rating;
+      const r = evaluate(next, NEUTRAL_FILL).rating;
       out.push({ slot: i, rating: r, delta: r - base, dist: posDistance(player, i) });
     }
     out.sort((a, b) => b.rating - a.rating);
@@ -534,13 +540,13 @@
 
   /** Ratings after moving the player in `from` to each other slot (swapping if occupied). */
   function moveOptions(slots, from) {
-    const base = evaluate(slots).rating;
+    const base = evaluate(slots, NEUTRAL_FILL).rating;
     const out = [];
     for (let i = 0; i < 5; i++) {
       if (i === from) continue;
       const next = slots.slice();
       [next[i], next[from]] = [next[from], next[i]];
-      const r = evaluate(next).rating;
+      const r = evaluate(next, NEUTRAL_FILL).rating;
       out.push({ slot: i, rating: r, delta: r - base, dist: posDistance(slots[from], i), swap: !!slots[i] });
     }
     out.sort((a, b) => b.rating - a.rating);
