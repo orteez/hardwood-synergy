@@ -189,7 +189,14 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 40px; }
 .reel .team { font: clamp(26px, 5vw, 40px)/1 var(--display); letter-spacing: 1px; text-shadow: 0 2px 10px rgba(0,0,0,.45); }
 .reel .era { font: clamp(30px, 6vw, 48px)/1 var(--display); letter-spacing: 1px; background: rgba(0,0,0,.35); padding: 4px 12px; border-radius: 10px; }
 .reel.idle { justify-content: center; color: var(--muted); }
-.reel.spinning .team, .reel.spinning .era { filter: blur(0.6px); }
+/* Each tick's name slides down into place, sharp (no blur); the final pick lands with a small bounce. */
+.reel.spinning .team, .reel.spinning .era { animation: reel-tick 110ms cubic-bezier(.2, .7, .3, 1) both; }
+.reel.landed { animation: reel-glow 600ms ease-out; }
+.reel.landed .team, .reel.landed .era { animation: reel-land 420ms cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes reel-tick { from { transform: translateY(-60%); opacity: .3; } to { transform: none; opacity: 1; } }
+@keyframes reel-land { from { transform: translateY(-45%); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes reel-glow { from { box-shadow: 0 0 0 3px var(--accent), 0 0 30px rgba(255, 122, 26, .5); } to { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .reel, .reel .team, .reel .era { animation: none !important; } }
 .spin-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
 /* ---------- Roster ---------- */

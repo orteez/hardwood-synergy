@@ -23,6 +23,7 @@
     spinning: false,
     result: null,
     newBest: false,
+    landed: false, // the reel just stopped: play the landing animation on the next render only
     challenge: null, // incoming link challenge: { mode, seed, name, lineup }
     challengeLink: null, // link just created by this player
   };
@@ -183,10 +184,11 @@
       tick++;
       if (tick < total) {
         const te = buckets[Math.floor(Math.random() * buckets.length)];
-        paintReel(reel, te.team, te.era, true);
+        paintReel(reel, te.team, te.era, "spinning");
         setTimeout(step, 35 + tick * tick * 0.9);
       } else {
         state.spinning = false;
+        state.landed = true;
         t.spin = final;
         render();
       }
@@ -194,10 +196,10 @@
     step();
   }
 
-  function paintReel(el, team, era, spinning) {
+  function paintReel(el, team, era, phase = "") {
     if (!el) return;
     const [c1, c2] = teamColors(team);
-    el.className = "reel" + (spinning ? " spinning" : "");
+    el.className = "reel" + (phase ? " " + phase : "");
     el.style.background = `linear-gradient(120deg, ${c1} 0%, ${c1} 55%, ${c2} 140%)`;
     el.innerHTML = `<div class="team">${esc(E.teamName(team, era))}</div><div class="era">${esc(E.eraLabel(era))}</div>`;
   }
@@ -337,8 +339,9 @@
     else if (state.view === "challenge-error") $app.innerHTML = viewChallengeError();
     if (state.view === "draft") {
       const t = cur();
-      if (t && t.spin && !state.spinning) paintReel(document.getElementById("reel"), t.spin.team, t.spin.era, false);
+      if (t && t.spin && !state.spinning) paintReel(document.getElementById("reel"), t.spin.team, t.spin.era, state.landed ? "landed" : "");
     }
+    state.landed = false;
   }
 
   function viewHome() {
