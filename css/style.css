@@ -47,8 +47,6 @@ h1, h2, h3, h4 { margin: 0; }
 }
 .brand span { color: var(--accent); }
 a.brand { color: var(--text); text-decoration: none; }
-.toggle { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; cursor: pointer; user-select: none; }
-.toggle input { accent-color: var(--accent); width: 16px; height: 16px; }
 
 main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 40px; }
 .foot { text-align: center; color: var(--muted); font-size: 12px; padding: 0 16px 24px; }
@@ -97,6 +95,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 40px; }
 .draft-modes { margin: 26px auto 0; max-width: 620px; text-align: center; }
 .draft-modes p { margin: 8px 0 0; }
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); }
+.seg.two { grid-template-columns: repeat(2, 1fr); margin-top: 10px; }
 .seg-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; background: none; border: 0; border-radius: 10px; color: var(--muted); }
 .seg-btn b { font: 22px/1 var(--display); letter-spacing: 1px; color: var(--text); }
 .seg-btn span { font-size: 12px; }
@@ -325,3 +324,4 @@ table.stats tr.mvp td:first-child::after { content: " ★"; color: var(--gold); 
 .link-box { display: flex; gap: 8px; margin-top: 18px; }
 .link-box .text-input { flex: 1; font-size: 13px; }
 .linklike { background: none; border: 0; padding: 0; color: var(--accent2); text-decoration: underline; font-size: inherit; }
+.mode-chip.hard { color: var(--bad); border-color: rgba(255, 84, 104, 0.45); }
