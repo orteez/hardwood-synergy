@@ -2,7 +2,7 @@
   const E = window.FVF;
   const D = window.FVF_DATA;
   const $app = document.getElementById("app");
-  const $hints = document.getElementById("hints-toggle");
+  const $hard = document.getElementById("hard-toggle");
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
@@ -14,20 +14,24 @@
   const state = {
     view: "home",
     mode: "season",
+    draftMode: E.MODES[store.get("fvf.draftMode", "decade")] ? store.get("fvf.draftMode", "decade") : "decade",
     teams: [],
     turn: 0,
-    hints: store.get("fvf.hints", true),
+    // Fit hints are on unless Hard mode is. Players who turned the old "Fit hints" toggle off start in Hard mode.
+    hints: !store.get("fvf.hard", store.get("fvf.hints", true) === false),
     spinning: false,
     result: null,
     newBest: false,
   };
-  $hints.checked = state.hints;
+  $hard.checked = !state.hints;
 
   // ---------- helpers ----------
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const f1 = (n) => n.toFixed(1);
   const sign = (n, d = 1) => (n >= 0 ? "+" : "−") + Math.abs(n).toFixed(d);
-  const eraShort = (era) => "'" + era.slice(2);
+  const eraShort = (era) => (era === "All-Time" ? "All-Time" : /^\d{4}$/.test(era) ? "'" + E.eraLabel(era).slice(2) : "'" + era.slice(2));
+  // Personal bests are kept per draft style; Decades keeps the original key.
+  const bestKey = (dm) => (dm === "decade" ? "fvf.best" : `fvf.best.${dm}`);
   const colorFor = (v) => (v >= 85 ? "var(--good)" : v >= 70 ? "var(--ok)" : v >= 55 ? "var(--warn)" : "var(--bad)");
   const teamColors = (abbr) => (D.TEAMS[abbr] ? D.TEAMS[abbr].colors : ["#334", "#667"]);
 
@@ -37,10 +41,10 @@
   }
 
   function newTeam(label) {
-    return { label, slots: [null, null, null, null, null], rerolls: 2, spin: null, selected: null, moving: null };
+    return { label, slots: [null, null, null, null, null], rerolls: E.MODES[state.draftMode].rerolls, spin: null, selected: null, moving: null };
   }
   const cur = () => state.teams[state.turn];
-  const takenNames = () => new Set(state.teams.flatMap((t) => t.slots.filter(Boolean).map((p) => p.name)));
+  const takenKeys = () => new Set(state.teams.flatMap((t) => t.slots.filter(Boolean).map((p) => p.key)));
   const isFull = (t) => t.slots.every(Boolean);
   const draftDone = () => state.teams.length && state.teams.every(isFull);
   const picksMade = (t) => t.slots.filter(Boolean).length;
@@ -80,7 +84,8 @@
     t.moving = null;
     t.spin = null;
     state.spinning = true;
-    const final = E.spin(takenNames());
+    const final = E.spin(takenKeys(), Math.random, state.draftMode);
+    const buckets = E.BUCKETS[state.draftMode];
     render();
     const reel = document.getElementById("reel");
     let tick = 0;
@@ -88,7 +93,7 @@
     const step = () => {
       tick++;
       if (tick < total) {
-        const te = E.TEAM_ERAS[Math.floor(Math.random() * E.TEAM_ERAS.length)];
+        const te = buckets[Math.floor(Math.random() * buckets.length)];
         paintReel(reel, te.team, te.era, true);
         setTimeout(step, 35 + tick * tick * 0.9);
       } else {
@@ -105,14 +110,14 @@
     const [c1, c2] = teamColors(team);
     el.className = "reel" + (spinning ? " spinning" : "");
     el.style.background = `linear-gradient(120deg, ${c1} 0%, ${c1} 55%, ${c2} 140%)`;
-    el.innerHTML = `<div class="team">${esc(E.teamName(team, era))}</div><div class="era">${era}</div>`;
+    el.innerHTML = `<div class="team">${esc(E.teamName(team, era))}</div><div class="era">${esc(E.eraLabel(era))}</div>`;
   }
 
   function selectPlayer(id) {
     const t = cur();
     if (!t.spin) return;
     const p = t.spin.players.find((x) => x.id === id);
-    if (!p || takenNames().has(p.name)) return;
+    if (!p || takenKeys().has(p.key)) return;
     t.selected = t.selected === id ? null : id;
     t.moving = null;
     render();
@@ -155,10 +160,10 @@
       const ev = E.evaluate(t.slots);
       const res = E.simulateSeason(ev, seed);
       state.result = { ev, res };
-      const best = store.get("fvf.best", null);
+      const best = store.get(bestKey(state.draftMode), null);
       const better = !best || res.wins > best.wins;
       state.newBest = better;
-      if (better) store.set("fvf.best", { wins: res.wins, lineup: t.slots.map((p) => p.name) });
+      if (better) store.set(bestKey(state.draftMode), { wins: res.wins, lineup: t.slots.map((p) => p.name) });
       state.view = "season";
     } else {
       const [a, b] = state.teams;
@@ -188,7 +193,7 @@
       const { res } = state.result;
       const t = state.teams[0];
       const tag = res.wins === 82 ? "PERFECT 82-0" : `${res.wins}-${res.losses}`;
-      text = `Hardwood Synergy: ${tag}\n` + t.slots.map((p, i) => `${E.POSITIONS[i]} ${p.name} (${p.team} ${p.era})`).join("\n");
+      text = `Hardwood Synergy (${E.MODES[state.draftMode].label}): ${tag}\n` + t.slots.map((p, i) => `${E.POSITIONS[i]} ${p.name} (${p.team} ${E.eraLabel(p.era)})`).join("\n");
     } else {
       const { res } = state.result;
       const [a, b] = state.teams;
@@ -205,6 +210,7 @@
     const a = el.dataset.action;
     if (a === "home") goHome();
     else if (a === "start") startDraft(el.dataset.mode);
+    else if (a === "draft-mode") { state.draftMode = el.dataset.dm; store.set("fvf.draftMode", state.draftMode); render(); }
     else if (a === "spin") doSpin(false);
     else if (a === "reroll") doSpin(true);
     else if (a === "slot") slotClick(Number(el.dataset.slot));
@@ -217,9 +223,9 @@
     else if (a === "copy") copyResult();
     else if (a === "redraft") startDraft(state.mode);
   });
-  $hints.addEventListener("change", () => {
-    state.hints = $hints.checked;
-    store.set("fvf.hints", state.hints);
+  $hard.addEventListener("change", () => {
+    state.hints = !$hard.checked;
+    store.set("fvf.hard", $hard.checked);
     render();
   });
 
@@ -236,7 +242,8 @@
   }
 
   function viewHome() {
-    const best = store.get("fvf.best", null);
+    const best = store.get(bestKey(state.draftMode), null);
+    const dm = E.MODES[state.draftMode];
     const how = [
       ["One ball", "Ball handlers (creators) compete for the one ball; finishers (shooters, rollers, post scorers) end plays others create. Two handlers clash, a handler plus finishers fit."],
       ["Spacing", "Post scorers, slashers, and rim-runners lose efficiency when defenders can sag into the paint. They need shooters around them."],
@@ -245,19 +252,28 @@
       ["Weakest link", "Perimeter D is only as good as the guy they hunt on switches."],
       ["Positions", "Play people where they belong. A point guard at center costs you."],
       ["Chemistry badges", "Pick & Roll, Heliocentric, Inside-Out, Splash Brothers, Dirty Work, Too Many Cooks, Clogged Paint… combos push the rating up or down."],
-      ["Real teammates", "Draft two guys from the same franchise and era and they get a Reunited bonus."],
+      ["Real teammates", "Draft two guys who really played together on the same franchise and they get a Reunited bonus."],
     ];
     return `
       <section class="hero-home">
         <h1>HARDWOOD <span>SYNERGY</span></h1>
         <p>Spin a random franchise and era, draft one player from it, repeat five times. Stacking scorers won't get you to 82-0 — fit will.</p>
       </section>
+      <section class="draft-modes" aria-label="Draft style">
+        <div class="seg" role="radiogroup">
+          ${Object.entries(E.MODES).map(([k, m]) => `
+            <button class="seg-btn ${k === state.draftMode ? "on" : ""}" role="radio" aria-checked="${k === state.draftMode}" data-action="draft-mode" data-dm="${k}">
+              <b>${m.label}</b><span>${m.rerolls ? `${m.rerolls} rerolls` : "No rerolls"}</span>
+            </button>`).join("")}
+        </div>
+        <p class="muted small">${esc(dm.blurb)}</p>
+      </section>
       <section class="modes">
         <button class="mode" data-action="start" data-mode="season">
           <span class="tag">Solo</span>
           <h3>Chase 82-0</h3>
           <p>Draft a starting five and play an 82-game season against the league.</p>
-          ${best ? `<span class="best">Your best: ${best.wins}-${82 - best.wins}</span>` : ""}
+          ${best ? `<span class="best">Your best (${dm.label}): ${best.wins}-${82 - best.wins}</span>` : ""}
         </button>
         <button class="mode" data-action="start" data-mode="h2h">
           <span class="tag">2 players · same device</span>
@@ -289,7 +305,8 @@
         <h2>Pick ${picksMade(t) + 1} of 5</h2>
         ${isH2H ? `<span class="turn-chip ${state.turn ? "p2" : ""}">${esc(t.label)} on the clock</span>` : ""}
         <span class="spacer"></span>
-        <span class="muted small">Rerolls left: <b>${t.rerolls}</b></span>`;
+        <span class="mode-chip">${esc(E.MODES[state.draftMode].label)}</span>
+        ${E.MODES[state.draftMode].rerolls ? `<span class="muted small">Rerolls left: <b>${t.rerolls}</b></span>` : ""}`;
     }
 
     const selected = t.spin && t.selected ? t.spin.players.find((p) => p.id === t.selected) : null;
@@ -392,7 +409,8 @@
 
   function spinHTML(t) {
     let reel;
-    if (!t.spin && !state.spinning) reel = `<div class="reel idle" id="reel">Spin for a franchise + era</div>`;
+    const target = { alltime: "a franchise", decade: "a franchise + decade", year: "a franchise + season" }[state.draftMode];
+    if (!t.spin && !state.spinning) reel = `<div class="reel idle" id="reel">Spin for ${target}</div>`;
     else reel = `<div class="reel" id="reel"></div>`;
     let actions;
     if (state.spinning) actions = `<button class="btn primary big" disabled>Spinning…</button>`;
@@ -401,15 +419,15 @@
       actions = `
         <span class="muted">Pick a player, then choose a spot on the floor.</span>
         <span class="spacer"></span>
-        <button class="btn" data-action="reroll" ${t.rerolls ? "" : "disabled"}>↻ Reroll (${t.rerolls})</button>`;
+        ${E.MODES[state.draftMode].rerolls ? `<button class="btn" data-action="reroll" ${t.rerolls ? "" : "disabled"}>↻ Reroll (${t.rerolls})</button>` : ""}`;
     return `<div class="spinbox">${reel}<div class="spin-actions">${actions}</div></div>`;
   }
 
   function rosterHTML(t, selected, selOptions) {
-    const taken = takenNames();
+    const taken = takenKeys();
     const players = [...t.spin.players].sort((a, b) => b.ovr - a.ovr);
     const cards = players.map((p) => {
-      const isTaken = taken.has(p.name);
+      const isTaken = taken.has(p.key);
       const isSel = selected && selected.id === p.id;
       const opts = isSel ? selOptions : isTaken ? [] : E.slotOptions(t.slots, p);
       const best = opts[0];
@@ -438,7 +456,7 @@
             <div class="ovr ${p.ovr >= 93 ? "elite" : ""}">${p.ovr}</div>
             <div>
               <div class="pc-name">${esc(p.name)}${isTaken ? ' <span class="muted small">(taken)</span>' : ""}</div>
-              <div class="pc-meta">${esc(p.posLabel)} · ${esc(p.archLabel)} · <span title="Usage ${p.usg}%: ${Math.round(p.onUsg)}% on the ball (creating), ${Math.round(p.finUsg)}% finishing plays others create">Usage ${p.usg}%</span></div>
+              <div class="pc-meta">${esc(p.posLabel)} · ${esc(p.archLabel)} · ${p.from && state.draftMode !== "year" ? `${p.from - 1}–${String(p.to).slice(2)} · ` : ""}<span title="Usage ${p.usg}%: ${Math.round(p.onUsg)}% on the ball (creating), ${Math.round(p.finUsg)}% finishing plays others create">Usage ${p.usg}%</span></div>
               <div class="pc-meta"><span class="role-tag ${p.ball >= 0.7 ? "handler" : p.ball <= 0.35 ? "finisher" : "hybrid"}">${p.role}</span> <span class="muted small">${Math.round(p.ball * 100)}% of touches on-ball</span></div>
             </div>
             ${fit}

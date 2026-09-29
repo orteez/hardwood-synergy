@@ -13,15 +13,16 @@
 <body>
   <header class="topbar">
     <button class="brand" data-action="home" aria-label="Home">HARDWOOD <span>SYNERGY</span></button>
-    <label class="toggle" title="Show how each player would change your team rating">
-      <input type="checkbox" id="hints-toggle" />
-      <span>Fit hints</span>
+    <label class="toggle" title="Hide fit hints: how each player would change your team rating, the best spot, and the projected record">
+      <input type="checkbox" id="hard-toggle" />
+      <span>Hard mode</span>
     </label>
   </header>
   <main id="app"></main>
-  <footer class="foot">Ratings are hand-estimated for gameplay. Not affiliated with the NBA.</footer>
+  <footer class="foot">Ratings are estimated from Basketball-Reference stats for gameplay. Not affiliated with the NBA.</footer>
 
   <script src="js/data.js"></script>
+  <script src="js/rosters.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/app.js"></script>
 </body>

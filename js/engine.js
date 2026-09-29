@@ -16,6 +16,7 @@
  */
 (function (root) {
   const DATA = root.FVF_DATA || (typeof require !== "undefined" ? require("./data.js") : null);
+  const ROSTERS = root.FVF_ROSTERS || (typeof require !== "undefined" ? require("./rosters.js") : null);
 
   const POSITIONS = ["PG", "SG", "SF", "PF", "C"];
   const ATTRS = ["sco", "sht", "pas", "reb", "pdf", "idf"];
@@ -54,13 +55,16 @@
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
+  // Player line: "Name|POS|OVR|archetype|overrides|first-last season|player id".
+  // The last two fields come from data-build/build.py and are optional.
   function buildPlayer(raw, team, era) {
-    const [name, posStr, ovrStr, arch, overrides] = raw.split("|");
+    const [name, posStr, ovrStr, arch, overrides, span, pid] = raw.split("|");
     const ovr = Number(ovrStr);
     const t = ARCHETYPES[arch];
     if (!t) throw new Error(`Unknown archetype ${arch} for ${name}`);
     const p = {
-      id: `${team}-${era}-${slug(name)}`,
+      id: `${team}-${era}-${pid || slug(name)}`,
+      key: pid || name, // one real person, whichever stint of him was drafted
       name, team, era, ovr, arch,
       archLabel: t.label,
       pos: posStr.split("/").map((x) => POSITIONS.indexOf(x)),
@@ -83,25 +87,39 @@
     p.onUsg = p.usg * p.ball;
     p.finUsg = p.usg - p.onUsg;
     p.role = p.ball >= 0.7 ? "Ball handler" : p.ball <= 0.35 ? "Play finisher" : "Hybrid";
+    if (span) [p.from, p.to] = span.split("-").map(Number);
     return p;
   }
 
-  // ---------- Player pool ----------
-  const POOL = []; // every player stint
-  const TEAM_ERAS = []; // {team, era, players[]}
-  if (DATA) {
-    for (const team of Object.keys(DATA.ROSTERS)) {
-      for (const era of Object.keys(DATA.ROSTERS[team])) {
-        const players = DATA.ROSTERS[team][era].map((r) => buildPlayer(r, team, era));
-        POOL.push(...players);
-        TEAM_ERAS.push({ team, era, players });
-      }
-    }
+  // ---------- Draft modes & player pools ----------
+  // Each mode spins a different kind of roster: a franchise's all-time greats,
+  // one franchise in one decade, or one franchise in one season.
+  const MODES = {
+    alltime: { label: "All-Time", rerolls: 0, blurb: "Spin a franchise and draft from its all-time greats, each at his best there." },
+    decade: { label: "Decades", rerolls: 2, blurb: "Spin a franchise and a decade, and draft from that era's roster." },
+    year: { label: "Single Year", rerolls: 5, blurb: "Spin a franchise and one season, and draft from that year's real rotation." },
+  };
+  const ALL_TIME = "All-Time";
+
+  const BUCKETS = { alltime: [], decade: [], year: [] }; // {team, era, name, players[]}
+  if (ROSTERS) {
+    const add = (mode, team, era, b) => BUCKETS[mode].push({ team, era, name: b.n, players: b.p.map((r) => buildPlayer(r, team, era)) });
+    for (const [team, b] of Object.entries(ROSTERS.alltime)) add("alltime", team, ALL_TIME, b);
+    for (const [team, eras] of Object.entries(ROSTERS.decades)) for (const [era, b] of Object.entries(eras)) add("decade", team, era, b);
+    for (const [team, years] of Object.entries(ROSTERS.seasons)) for (const [yr, b] of Object.entries(years)) add("year", team, yr, b);
   }
+  const TEAM_ERAS = BUCKETS.decade;
+  const POOL = TEAM_ERAS.flatMap((b) => b.players); // every decade stint (the demo and tests pick from these)
+  const bucketNames = {};
+  for (const mode in BUCKETS) for (const b of BUCKETS[mode]) bucketNames[`${b.team}|${b.era}`] = b.name;
 
   function teamName(team, era) {
-    const t = DATA.TEAMS[team];
-    return (t.history && t.history[era]) || t.name;
+    return bucketNames[`${team}|${era}`] || DATA.TEAMS[team].name;
+  }
+
+  /** "1990s", "All-Time", or "1995-96" for a single season. */
+  function eraLabel(era) {
+    return /^\d{4}$/.test(era) ? `${era - 1}-${era.slice(2)}` : era;
   }
 
   // Replacement-level fill for empty slots so partial lineups can be evaluated.
@@ -292,14 +310,14 @@
       add("roles", "Defined Roles", 1, "Handlers create, finishers finish — everyone knows their job.");
     }
 
-    // Teammates from the same franchise + era
-    const groups = {};
-    for (const e of real) {
-      const k = `${e.p.team}|${e.p.era}`;
-      groups[k] = (groups[k] || 0) + 1;
-    }
+    // Real teammates: same franchise with overlapping seasons there.
     let reunion = 0;
-    for (const k in groups) reunion += (groups[k] * (groups[k] - 1)) / 2;
+    for (let i = 0; i < real.length; i++) {
+      for (let j = i + 1; j < real.length; j++) {
+        const a = real[i].p, c = real[j].p;
+        if (a.team === c.team && (a.from ? Math.max(a.from, c.from) <= Math.min(a.to, c.to) : a.era === c.era)) reunion++;
+      }
+    }
     if (reunion) add("reunion", "Reunited", Math.min(3, reunion), "Real-life teammates already know each other's games.");
 
     // Negative
@@ -365,10 +383,11 @@
     LEAGUE_SD: 3.5,
   };
 
-  function spin(taken, rng = Math.random) {
-    const options = TEAM_ERAS.filter((te) => te.players.filter((p) => !taken.has(p.name)).length >= 2);
+  /** Random roster for `mode` with at least two players whose keys aren't in `taken`. */
+  function spin(taken, rng = Math.random, mode = "decade") {
+    const options = BUCKETS[mode].filter((te) => te.players.filter((p) => !taken.has(p.key)).length >= 2);
     const te = options[Math.floor(rng() * options.length)];
-    return { team: te.team, era: te.era, name: teamName(te.team, te.era), players: te.players };
+    return { team: te.team, era: te.era, name: te.name, players: te.players };
   }
 
   function expectedWins(rating) {
@@ -529,8 +548,8 @@
   }
 
   const Engine = {
-    POSITIONS, ATTRS, ATTR_LABELS, ARCHETYPES, POOL, TEAM_ERAS, REPLACEMENTS, SIM, TUNE,
-    buildPlayer, evaluate, spin, teamName, posDistance, slotOptions, moveOptions,
+    POSITIONS, ATTRS, ATTR_LABELS, ARCHETYPES, MODES, BUCKETS, POOL, TEAM_ERAS, REPLACEMENTS, SIM, TUNE,
+    buildPlayer, evaluate, spin, teamName, eraLabel, posDistance, slotOptions, moveOptions,
     expectedWins, simulateSeason, simulateHeadToHead, gameScore, mulberry32,
   };
   root.FVF = Engine;

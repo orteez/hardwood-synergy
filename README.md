@@ -1,6 +1,6 @@
 # Hardwood Synergy
 
-An NBA draft game inspired by 82-0: spin a random franchise and era, draft one player from that roster, fill PG/SG/SF/PF/C, then simulate. You get 2 rerolls per draft. Click any drafted player on the court to move or swap them, even after the draft is done. The difference is that **team fit matters more than stat totals**. A balanced lineup beats five ball-dominant scorers.
+An NBA draft game inspired by 82-0: spin a random franchise and era, draft one player from that roster, fill PG/SG/SF/PF/C, then simulate. Click any drafted player on the court to move or swap them, even after the draft is done. The difference is that **team fit matters more than stat totals**. A balanced lineup beats five ball-dominant scorers.
 
 ## Run it
 
@@ -12,8 +12,17 @@ python3 -m http.server 5173
 
 ## Modes
 
-- **Chase 82-0**: draft a starting five (2 rerolls), play an 82-game season against the league.
-- **Head to Head**: two players on the same device take turns spinning and drafting (2 rerolls each), then play a best-of-7.
+Pick a draft style on the home page. It applies to both game modes.
+
+| Draft style | You spin | Roster you draft from | Rerolls |
+| --- | --- | --- | --- |
+| **All-Time** | a franchise | its 15 best players ever, each rated at his best decade there | 0 |
+| **Decades** | a franchise + decade | up to 12 players from that decade | 2 |
+| **Single Year** | a franchise + season | that season's 10-man rotation (by minutes) | 5 |
+
+- **Chase 82-0**: draft a starting five, play an 82-game season against the league. Personal bests are kept per draft style.
+- **Head to Head**: two players on the same device take turns spinning and drafting, then play a best-of-7.
+- **Hard mode** (toggle in the header): hides the fit hints, meaning each player's effect on your team rating, the best spot to place him, and the projected record. You draft on your own read of the chemistry panel.
 - **See it in action** (home page): Jordan/Kobe/Iverson/Melo/Durant vs Stockton/Ray Allen/Kawhi/Rodman/Mutombo.
 
 ## How the chemistry engine works (`js/engine.js`)
@@ -32,16 +41,38 @@ A lineup is scored like this:
 | Rim protection / rebounding | One anchor counts most, and a second one adds less |
 | Perimeter D | Guards and wings are averaged, with a penalty for the weakest link |
 | Position fit | Playing someone out of position multiplies their value down |
-| Chemistry badges | Pick & Roll, Heliocentric, Inside-Out, Splash Brothers, Lockdown, Dirty Work, Reunited (same franchise and era) vs Too Many Cooks, Clogged Paint, Open Paint, No Floor General… |
+| Chemistry badges | Pick & Roll, Heliocentric, Inside-Out, Splash Brothers, Lockdown, Dirty Work, Reunited (same franchise, overlapping seasons) vs Too Many Cooks, Clogged Paint, Open Paint, No Floor General… |
 
 Team rating = 42% talent (with a small premium above 88 OVR) + 36% offense + 22% defense + chemistry. The weights live in the `TUNE` object at the top of the evaluation section in `js/engine.js`. Game margins come from the rating gap plus noise.
 
+## Player data (`data-build/`)
+
+Rosters come from [Basketball-Reference season data](https://github.com/sumitrodatta/bball-reference-datasets) (every NBA player-season since 1960-61), rated for the game by `data-build/build.py`:
+
+```bash
+sh data-build/fetch.sh
+```
+
+```bash
+python3 data-build/build.py
+```
+
+The build (Python 3, standard library only):
+
+1. Loads the CSVs into SQLite (`data-build/hardwood.db`) and maps historical teams to today's franchises (Seattle → OKC, Vancouver → Memphis, and so on).
+2. Z-scores per-36 stats within each season so eras compare fairly. Older seasons fall back to the stats that existed then (no blocks/steals before 1974, no threes before 1980).
+3. Fits the rating models on the hand ratings in `data-build/curated.json`: OVR by regression (about ±2.3 OVR), archetype by nearest neighbours, attributes by regression.
+4. Rates every season, decade and all-time stint. Hand-rated decade stints keep their exact rating; that player's single seasons move up or down from it with his stats.
+5. Writes `js/rosters.js` and a `roster_entries` table you can query in the db.
+
+To change a player's rating, edit or add a line such as `"Name|POS|OVR|archetype|overrides"` in `data-build/curated.json` under the right team and decade, then rebuild. `ball85` in the overrides sets 85% of that player's usage as on-ball. Decades start on the season's first year, so 1989-90 is in the 1980s.
+
 ## Files
 
-- `js/data.js`: franchises, historical names, and about 1,250 player stints across 176 franchise-eras (1960s–2020s). Ratings are hand-estimated.
-- `js/engine.js`: player building, lineup evaluation, season and head-to-head series simulation. It also runs in Node.
-- `js/app.js`: UI (draft flow, spin animation, chemistry panel, results).
+- `js/data.js`: franchise names and colors.
+- `js/rosters.js`: generated rosters for every franchise season, decade and all-time list. Don't edit by hand.
+- `js/engine.js`: player building, draft modes, lineup evaluation, season and head-to-head series simulation. It also runs in Node.
+- `js/app.js`: UI (draft style picker, draft flow, spin animation, chemistry panel, results).
+- `data-build/`: data download, build script and hand ratings.
 - `test/user-lineups.js`: ratings for lineups reported during playtesting.
-- `test/calibrate.js`: prints ratings for reference lineups and draft win distributions. Run it with `node test/calibrate.js`.
-
-To add a player, add a line such as `"Name|POS|OVR|archetype|overrides"`. For example, `ball85` sets 85% of that player's usage as on-ball to the right team and decade in `js/data.js`.
+- `test/calibrate.js`: prints ratings for reference lineups and draft win distributions for each draft style. Run it with `node test/calibrate.js`.
