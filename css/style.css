@@ -346,3 +346,19 @@ table.stats tr.mvp td:first-child::after { content: " ★"; color: var(--gold); 
 .chip.on span { color: var(--accent2); }
 .chip:disabled { opacity: .4; cursor: not-allowed; }
 .filter-empty { margin-top: 12px; text-align: center; color: var(--muted); }
+
+/* ---------- Player pool (home) ---------- */
+.pool { margin-top: 18px; }
+.pool .text-input { width: 100%; }
+.pool-status { margin: 10px 0 6px; }
+.pool-list { list-style: none; margin: 0; padding: 0; }
+.pool-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 4px; border-top: 1px solid var(--line);
+}
+.pool-rank { width: 2.2em; text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pool-ovr { width: 2em; font: 22px/1 var(--display); }
+.pool-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pool-name b { overflow-wrap: anywhere; }
+.pool-row .team-pill { flex-shrink: 0; }
+.pool-more { display: block; margin: 12px auto 0; }

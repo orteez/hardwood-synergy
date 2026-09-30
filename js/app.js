@@ -27,6 +27,8 @@
     landed: false, // the reel just stopped: play the landing animation on the next render only
     challenge: null, // incoming link challenge: { mode, seed, name, lineup }
     challengeLink: null, // link just created by this player
+    poolQuery: "", // home page player search
+    poolLimit: 20, // how many matches the player pool shows; "Show more" adds another page
   };
 
   // ---------- helpers ----------
@@ -320,6 +322,8 @@
       if (t && t.selected && t.spin && !matchesFilter(t.spin.players.find((x) => x.id === t.selected), t)) t.selected = null;
       render();
     }
+    else if (a === "pool-more") { state.poolLimit += POOL_PAGE; paintPool(); }
+    else if (a === "pool-clear") { state.poolQuery = ""; state.poolLimit = POOL_PAGE; const q = document.getElementById("pool-q"); if (q) { q.value = ""; q.focus(); } paintPool(); }
     else if (a === "difficulty") { state.hard = el.dataset.hard === "1"; store.set("fvf.hard", state.hard); render(); }
     else if (a === "spin") doSpin(false);
     else if (a === "reroll") doSpin(true);
@@ -337,6 +341,64 @@
     else if (a === "copy-link") share("", state.challengeLink, "Link copied. Send it to your challenger");
     else if (a === "challenge-back") { state.challengeLink = challengeURL(state.teams[1], cleanName(store.get("fvf.name", "")), Math.floor(Math.random() * 2 ** 31), state.draftMode, !state.hints); state.view = "challenge-link"; render(); window.scrollTo({ top: 0 }); }
   });
+
+  // Typing in the player search repaints only the results, so the input keeps focus.
+  document.addEventListener("input", (ev) => {
+    if (ev.target.id !== "pool-q") return;
+    state.poolQuery = ev.target.value;
+    state.poolLimit = POOL_PAGE;
+    paintPool();
+  });
+
+  // ---------- player pool ----------
+  // Every draftable player in a draft style, best first, with a lowercase, accent-free search
+  // string (name, team, era, position, archetype). Built on first use per style.
+  const POOL_PAGE = 20;
+  const poolCache = {};
+  const POS_NAMES = ["point guard", "shooting guard", "small forward", "power forward", "center"];
+  const fold = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function poolFor(mode) {
+    if (!poolCache[mode]) {
+      poolCache[mode] = E.BUCKETS[mode]
+        .flatMap((b) => b.players)
+        .sort((a, b) => b.ovr - a.ovr || a.name.localeCompare(b.name))
+        .map((p) => ({ p, hay: fold([p.name, p.team, E.teamName(p.team, p.era), p.era, E.eraLabel(p.era), p.posLabel, ...p.pos.map((i) => POS_NAMES[i]), p.archLabel, p.role].join(" ")) }));
+    }
+    return poolCache[mode];
+  }
+  // Every word of the query must appear somewhere in the player's search string.
+  function poolMatches() {
+    const words = fold(state.poolQuery).split(/\s+/).filter(Boolean);
+    const pool = poolFor(state.draftMode);
+    return words.length ? pool.filter((x) => words.every((w) => x.hay.includes(w))) : pool;
+  }
+
+  function poolResultsHTML() {
+    const matches = poolMatches();
+    const shown = matches.slice(0, state.poolLimit);
+    const q = state.poolQuery.trim();
+    const n = (v) => v.toLocaleString("en-US");
+    const status = !q
+      ? `Top ${n(shown.length)} of ${n(matches.length)} players`
+      : !matches.length
+        ? `No players match “${esc(q)}”. <button class="linklike" data-action="pool-clear">Clear search</button>`
+        : `${shown.length < matches.length ? `Showing ${n(shown.length)} of ` : ""}${n(matches.length)} match${matches.length === 1 ? "" : "es"} for “${esc(q)}”`;
+    const rows = shown.map(({ p }, i) => `
+      <li class="pool-row">
+        <span class="pool-rank">${i + 1}</span>
+        <span class="pool-ovr" style="color:${colorFor(p.ovr)}">${p.ovr}</span>
+        <span class="pool-name"><b>${esc(p.name)}</b><span class="muted small">${esc(p.posLabel)} · ${esc(p.archLabel)}</span></span>
+        ${pill(p.team, p.era)}
+      </li>`).join("");
+    const more = shown.length < matches.length
+      ? `<button class="btn pool-more" data-action="pool-more">Show ${Math.min(POOL_PAGE, matches.length - shown.length)} more</button>` : "";
+    return `<p class="muted small pool-status" role="status">${status}</p>${rows ? `<ol class="pool-list">${rows}</ol>` : ""}${more}`;
+  }
+
+  function paintPool() {
+    const el = document.getElementById("pool-results");
+    if (el) el.innerHTML = poolResultsHTML();
+  }
 
   // ---------- views ----------
   function render() {
@@ -413,6 +475,11 @@
           <button class="btn" data-action="demo">See it in action →</button>
           <span class="muted small">Jordan, Kobe, Iverson, Melo &amp; Durant vs Stockton, Ray Allen, Kawhi, Rodman &amp; Mutombo.</span>
         </div>
+      </section>
+      <section class="panel pool">
+        <div class="section-title">Player pool · ${esc(dm.label)}</div>
+        <input id="pool-q" class="text-input" type="search" value="${esc(state.poolQuery)}" placeholder="Search name, team, era, position…" aria-label="Search players" aria-controls="pool-results" autocomplete="off" spellcheck="false" />
+        <div id="pool-results">${poolResultsHTML()}</div>
       </section>`;
   }
 
