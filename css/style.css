@@ -362,3 +362,4 @@ table.stats tr.mvp td:first-child::after { content: " ★"; color: var(--gold); 
 .pool-name b { overflow-wrap: anywhere; }
 .pool-row .team-pill { flex-shrink: 0; }
 .pool-more { display: block; margin: 12px auto 0; }
+.filters .roster-q { flex: 1 1 100%; font-size: 14px; padding-top: 7px; padding-bottom: 7px; }

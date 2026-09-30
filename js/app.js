@@ -24,6 +24,7 @@
     result: null,
     newBest: false,
     posFilter: "all", // roster filter: "all", "open" (fits an open spot) or a slot index 0-4
+    rosterQuery: "", // roster name search; cleared on every spin
     landed: false, // the reel just stopped: play the landing animation on the next render only
     challenge: null, // incoming link challenge: { mode, seed, name, lineup }
     challengeLink: null, // link just created by this player
@@ -114,6 +115,7 @@
     them.rerolls = 0;
     state.mode = "accept";
     state.posFilter = "all";
+    state.rosterQuery = "";
     state.hints = !c.hard; // the challenger's setting, whatever this player normally uses
     state.teams = [them, newTeam("You")];
     state.turn = 1;
@@ -160,6 +162,7 @@
     state.mode = mode;
     state.hints = !state.hard;
     state.posFilter = "all";
+    state.rosterQuery = "";
     state.teams = mode === "h2h" ? [newTeam("Player 1"), newTeam("Player 2")] : [newTeam("Your Five")];
     state.turn = 0;
     state.result = null;
@@ -178,6 +181,7 @@
     t.selected = null;
     t.moving = null;
     t.spin = null;
+    state.rosterQuery = "";
     state.spinning = true;
     const final = E.spin(takenKeys(), Math.random, state.draftMode);
     const buckets = E.BUCKETS[state.draftMode];
@@ -319,10 +323,11 @@
       state.posFilter = el.dataset.f === "all" || el.dataset.f === "open" ? el.dataset.f : Number(el.dataset.f);
       const t = cur();
       // Don't leave a player selected that the new filter hides.
-      if (t && t.selected && t.spin && !matchesFilter(t.spin.players.find((x) => x.id === t.selected), t)) t.selected = null;
+      dropHiddenSelection();
       render();
     }
     else if (a === "pool-more") { state.poolLimit += POOL_PAGE; paintPool(); }
+    else if (a === "roster-clear") { state.rosterQuery = ""; state.posFilter = "all"; render(); }
     else if (a === "pool-clear") { state.poolQuery = ""; state.poolLimit = POOL_PAGE; const q = document.getElementById("pool-q"); if (q) { q.value = ""; q.focus(); } paintPool(); }
     else if (a === "difficulty") { state.hard = el.dataset.hard === "1"; store.set("fvf.hard", state.hard); render(); }
     else if (a === "spin") doSpin(false);
@@ -344,6 +349,16 @@
 
   // Typing in the player search repaints only the results, so the input keeps focus.
   document.addEventListener("input", (ev) => {
+    if (ev.target.id === "roster-q") {
+      // The roster is part of the full render, so put focus and the caret back afterwards.
+      const caret = ev.target.selectionStart;
+      state.rosterQuery = ev.target.value;
+      dropHiddenSelection();
+      render();
+      const q = document.getElementById("roster-q");
+      if (q) { q.focus(); q.setSelectionRange(caret, caret); }
+      return;
+    }
     if (ev.target.id !== "pool-q") return;
     state.poolQuery = ev.target.value;
     state.poolLimit = POOL_PAGE;
@@ -624,6 +639,22 @@
     return `<div class="spinbox">${reel}<div class="spin-actions">${actions}</div></div>`;
   }
 
+  // A roster player matches the search if every word appears in their name, position or archetype.
+  function matchesQuery(p, q = state.rosterQuery) {
+    const words = fold(q).split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const hay = fold([p.name, p.posLabel, ...p.pos.map((i) => POS_NAMES[i]), p.archLabel, p.role].join(" "));
+    return words.every((w) => hay.includes(w));
+  }
+
+  // Don't leave a player selected that the position filter or search now hides.
+  function dropHiddenSelection() {
+    const t = cur();
+    if (!t || !t.selected || !t.spin) return;
+    const p = t.spin.players.find((x) => x.id === t.selected);
+    if (!matchesFilter(p, t) || !(p && matchesQuery(p))) t.selected = null;
+  }
+
   // A player matches a position if it is one of their listed positions (SF/PF counts for both).
   function matchesFilter(p, t, f = state.posFilter) {
     if (!p || f === "all") return true;
@@ -639,6 +670,7 @@
       return `<button class="chip ${on ? "on" : ""}" data-action="pos-filter" data-f="${f}" aria-pressed="${on}" ${n || on ? "" : "disabled"} title="${title}">${label} <span>${n}</span></button>`;
     };
     return `<div class="filters" role="group" aria-label="Filter by position">
+      <input id="roster-q" class="text-input roster-q" type="search" value="${esc(state.rosterQuery)}" placeholder="Search this roster" aria-label="Search this roster" autocomplete="off" spellcheck="false" />
       ${chip("all", "All", "Every player on this roster")}
       ${E.POSITIONS.map((pos, i) => chip(i, pos, `Players who play ${pos}`)).join("")}
       ${chip("open", "Open spots", "Players whose position is still open in your lineup")}
@@ -648,7 +680,8 @@
   function rosterHTML(t, selected, selOptions) {
     const taken = takenKeys();
     const all = [...t.spin.players].sort((a, b) => b.ovr - a.ovr);
-    const players = all.filter((p) => matchesFilter(p, t));
+    const searched = all.filter((p) => matchesQuery(p));
+    const players = searched.filter((p) => matchesFilter(p, t));
     const cards = players.map((p) => {
       const isTaken = taken.has(p.key);
       const isSel = selected && selected.id === p.id;
@@ -688,10 +721,11 @@
           ${place}
         </div>`;
     });
-    const label = state.posFilter === "open" ? "players for your open spots" : `${E.POSITIONS[state.posFilter]}s`;
+    const label = state.posFilter === "all" ? "players" : state.posFilter === "open" ? "players for your open spots" : `${E.POSITIONS[state.posFilter]}s`;
+    const q = state.rosterQuery.trim();
     const empty = players.length ? "" : `
-      <div class="panel filter-empty">No ${label} on this roster. <button class="linklike" data-action="pos-filter" data-f="all">Show everyone</button></div>`;
-    return filterBarHTML(t, all) + empty + `<div class="roster">${cards.join("")}</div>`;
+      <div class="panel filter-empty">No ${label}${q ? ` matching “${esc(q)}”` : ""} on this roster. <button class="linklike" data-action="roster-clear">Show everyone</button></div>`;
+    return filterBarHTML(t, searched) + empty + `<div class="roster">${cards.join("")}</div>`;
   }
 
   function meter(label, v, title) {
