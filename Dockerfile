@@ -8,6 +8,10 @@ COPY css /usr/share/nginx/html/css
 COPY js /usr/share/nginx/html/js
 COPY img /usr/share/nginx/html/img
 
+# Stamp the commit into the footer (the deploy workflow passes GIT_SHA).
+ARG GIT_SHA=dev
+RUN sed -i "s/commit: \"dev\"/commit: \"${GIT_SHA}\"/" /usr/share/nginx/html/js/version.js
+
 # Fail the build, not the deploy, if the nginx config is broken.
 RUN nginx -t
 
